@@ -33,7 +33,7 @@ AJ is a data serialization format designed to replace JSON for AI communication.
 
 **Parse priority:** `~` (null) → `+`/`-` as complete token (boolean) → number pattern → quoted string → bare string.
 
-**Token boundary:** A value token ends at `,` `:` `)` `]` newline or end-of-input. `+` and `-` are boolean only when they are the entire token between boundaries. `-3` is the number -3, not boolean-then-3. `+3` is a bare string (only `-` is a valid number sign).
+**Token boundary:** A value token ends at `,` `:` `(` `)` `[` `]` newline or end-of-input. `+` and `-` are boolean only when they are the entire token between boundaries. `-3` is the number -3, not boolean-then-3. `+3` is a bare string (only `-` is a valid number sign).
 
 **Number matching:** A value is a number only if it fully matches the number production. Partial matches like `1e` or `1.2.3` are bare strings, not parse errors. `NaN`, `Infinity`, and `-Infinity` are not numbers (same as JSON); they are bare strings.
 
@@ -114,6 +114,8 @@ Use `~` as placeholder for null/missing fields.
 
 Every row must have exactly the same number of fields as the header. Mismatch is a parse error.
 
+A trailing newline at end-of-input is allowed and ignored (does not create an empty row).
+
 ## Top-Level Structure
 
 An AJ document's top level is one of:
@@ -136,7 +138,7 @@ Top-level primitive values (bare string, number, boolean, null) are not supporte
 
 Values require single quotes when they contain:
 
-- `,` `)` `(` `]` `[` `:` `'` `\` or newlines
+- `,` `)` `(` `]` `[` `:` `'` `\` space or newlines
 - When the value is `+`, `-`, or `~` but intended as a string
 - When the value is a number pattern but intended as a string
 - Empty string
@@ -158,6 +160,8 @@ This is a
 multi-line string
 ''')
 ```
+
+A string containing the literal sequence `'''` cannot use triple-quote syntax; use single-quote syntax with `\'` escapes instead: `'contains \'\'\'three quotes'`.
 
 ### Key Quoting
 
@@ -200,13 +204,17 @@ bare_string  = bare_char { bare_char }
 bare_char    = (* any char except , : ( ) [ ] ' \ newline space
                 and control chars U+0000-U+001F *)
 
-quoted_string = "'" { char | escape } "'"
-              | "'''" { any_char } "'''"
+quoted_string = "'" { sq_char | escape } "'"
+              | "'''" { tq_char } "'''"
+
+sq_char      = (* any char except ' and \ *)
+tq_char      = (* any char except the sequence ''' *)
 
 escape       = "\'" | "\\" | "\n" | "\t"
 
 number       = [ "-" ] digits [ "." digits ] [ ("e"|"E") ["+"|"-"] digits ]
 digits       = digit { digit }
+digit        = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
 
 boolean      = "+" | "-"    (* only when entire token between delimiters *)
 
