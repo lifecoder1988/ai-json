@@ -33,6 +33,10 @@ AJ is a data serialization format designed to replace JSON for AI communication.
 
 **Parse priority:** `~` (null) → `+`/`-` as complete token (boolean) → number pattern → quoted string → bare string.
 
+**Token boundary:** A value token ends at `,` `:` `)` `]` newline or end-of-input. `+` and `-` are boolean only when they are the entire token between boundaries. `-3` is the number -3, not boolean-then-3. `+3` is a bare string (only `-` is a valid number sign).
+
+**Number matching:** A value is a number only if it fully matches the number production. Partial matches like `1e` or `1.2.3` are bare strings, not parse errors. `NaN`, `Infinity`, and `-Infinity` are not numbers (same as JSON); they are bare strings.
+
 ## Object Syntax
 
 Wrapped in `()`, key-value pairs joined by `,`, key and value separated by `:` (no space).
@@ -98,6 +102,10 @@ Alice,30,(city:NYC,zip:10001),[dev,ai]
 Bob,25,(city:LA,zip:90001),[ops]
 ```
 
+**Cell delimiter rule:** In table rows, commas inside matched `()` or `[]` pairs are part of the cell value, not field separators. The parser must track bracket/parenthesis depth.
+
+**Multi-line strings in table cells:** Not allowed. Use `\n` escape sequences inside single-quoted strings instead: `'line1\nline2'`. Multi-line triple-quote syntax (`'''...'''`) is only valid outside table mode.
+
 ### Missing Values
 
 Use `~` as placeholder for null/missing fields.
@@ -114,7 +122,11 @@ An AJ document's top level is one of:
 2. **Object** — starts with `(`
 3. **Array** — starts with `[`
 
-Parser determines mode from the first character.
+Parser determines mode from the first character: `(` → object, `[` → array, otherwise → table mode.
+
+**Table mode constraints:**
+- A table requires at least a header line AND one data row (2+ lines). A single line of bare text is a parse error.
+- Table mode is the only top-level form that uses newlines as structural delimiters.
 
 Top-level primitive values (bare string, number, boolean, null) are not supported.
 
@@ -149,11 +161,21 @@ multi-line string
 
 ### Key Quoting
 
-Keys can also be quoted when they contain special characters:
+Keys follow the same quoting rules as values, except keys are never parsed as boolean/number/null — a bare key is always a string. Keys only need quoting when they contain special characters (`,` `:` `(` `)` `[` `]` `'` `\` or newlines):
 
 ```
-('my-key':val,'a.b':1)
+('key:with:colons':val,'has,comma':1)
 ```
+
+Keys like `my-key` and `a.b` do NOT need quoting (neither `-` nor `.` are special characters).
+
+## Whitespace
+
+AJ is whitespace-sensitive. No insignificant whitespace is permitted between tokens. `(name:Alice,age:30)` is valid; `( name : Alice , age : 30 )` is not. In table mode, newlines are structural row separators. Spaces within bare strings are not allowed (use single quotes).
+
+## Unicode
+
+Bare strings and quoted strings may contain any Unicode character (except the excluded special characters for bare strings). Control characters (U+0000 through U+001F) other than those representable by `\n` and `\t` are not allowed in bare strings and must be escaped in quoted strings. `\uXXXX` Unicode escapes are not supported — use literal UTF-8 characters directly (same as most modern JSON usage).
 
 ## Formal Grammar (EBNF)
 
@@ -174,8 +196,9 @@ key          = bare_string | quoted_string
 value        = number | boolean | null | quoted_string
              | bare_string | object | array
 
-bare_string  = (* chars excluding , : ( ) [ ] ' \ and newlines,
-                and not matching number / boolean / null patterns *)
+bare_string  = bare_char { bare_char }
+bare_char    = (* any char except , : ( ) [ ] ' \ newline space
+                and control chars U+0000-U+001F *)
 
 quoted_string = "'" { char | escape } "'"
               | "'''" { any_char } "'''"
@@ -185,7 +208,7 @@ escape       = "\'" | "\\" | "\n" | "\t"
 number       = [ "-" ] digits [ "." digits ] [ ("e"|"E") ["+"|"-"] digits ]
 digits       = digit { digit }
 
-boolean      = "+" | "-"
+boolean      = "+" | "-"    (* only when entire token between delimiters *)
 
 null         = "~"
 
@@ -228,7 +251,8 @@ function stringify(value: unknown): string
 ```
 
 `stringify` auto-detects data shape:
-- Array of objects with identical keys → table mode
+- Array of 2+ objects with identical key sets (order-independent) → table mode
+- Array with 1 object or 0 elements → `[]` with inline `()` syntax
 - Otherwise → `()` / `[]` syntax
 
 ### Architecture
