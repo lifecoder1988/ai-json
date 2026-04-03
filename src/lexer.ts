@@ -78,6 +78,7 @@ export class Lexer {
         else if (esc === "\\") value += "\\";
         else if (esc === "n") value += "\n";
         else if (esc === "t") value += "\t";
+        else if (esc === "r") value += "\r";
         else throw new AJSyntaxError(`Invalid escape \\${esc}`, this.pos);
         this.pos++;
       } else if (ch === "'") {
@@ -133,16 +134,17 @@ export class Lexer {
     }
 
     // Try number
-    const num = this.tryParseNumber(raw);
+    const num = Lexer.tryParseNumber(raw);
     if (num !== undefined) {
-      return { type: TokenType.Number, value: num, pos: start };
+      return { type: TokenType.Number, value: num, pos: start, raw };
     }
 
     // Bare string
     return { type: TokenType.String, value: raw, pos: start };
   }
 
-  private tryParseNumber(raw: string): number | undefined {
+  /** Exposed for parser to recover original key text from Number tokens. */
+  static tryParseNumber(raw: string): number | undefined {
     // Must fully match: [-] digits [. digits] [(e|E) [+|-] digits]
     const re = /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/;
     if (!re.test(raw)) return undefined;

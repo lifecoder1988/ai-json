@@ -65,7 +65,7 @@ export class Parser {
       this.advance();
       if (tok.type === TokenType.Boolean) return tok.value ? "+" : "-";
       if (tok.type === TokenType.Null) return "~";
-      return String(tok.value);
+      return tok.raw ?? String(tok.value);
     }
     throw new AJSyntaxError(`Expected key, got ${tok.type}`, tok.pos);
   }
@@ -86,7 +86,7 @@ export class Parser {
     return arr;
   }
 
-  parseValue(): unknown {
+  private parseValue(): unknown {
     const tok = this.current;
     switch (tok.type) {
       case TokenType.String:

@@ -22,6 +22,7 @@ export interface Token {
   type: TokenType;
   value: string | number | boolean | null;
   pos: number; // byte offset for error messages
+  raw?: string; // original text for Number tokens (preserves leading zeros)
 }
 
 export class AJSyntaxError extends Error {

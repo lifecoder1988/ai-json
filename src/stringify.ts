@@ -22,6 +22,7 @@ function quoteString(s: string): string {
     .replace(/\\/g, "\\\\")
     .replace(/'/g, "\\'")
     .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
     .replace(/\t/g, "\\t");
   return `'${escaped}'`;
 }
@@ -53,7 +54,10 @@ function stringifyAny(value: unknown): string {
   if (value === null) return "~";
   if (value === true) return "+";
   if (value === false) return "-";
-  if (typeof value === "number") return String(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error(`Cannot stringify ${value}`);
+    return String(value);
+  }
   if (typeof value === "string") return quoteString(value);
   if (Array.isArray(value)) return stringifyArray(value, false);
   if (isPlainObject(value)) return stringifyObject(value as Record<string, unknown>);
